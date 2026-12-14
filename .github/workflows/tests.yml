@@ -20,7 +20,10 @@ jobs:
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-${{ matrix.postgres }} postgresql-server-dev-${{ matrix.postgres }}
-          # O runner pode já ter outro cluster: descobre a porta do que pedimos
+          # O runner não cria cluster na instalação (e pode já ter outro): cria o nosso
+          # se preciso e descobre a porta dele
+          pg_lsclusters -h | awk '$1 == "${{ matrix.postgres }}"' | grep -q . \
+            || sudo pg_createcluster ${{ matrix.postgres }} main
           sudo pg_ctlcluster ${{ matrix.postgres }} main start || true
           port=$(pg_lsclusters -h | awk -v v=${{ matrix.postgres }} '$1 == v {print $3}')
           echo "PSQL=psql -p $port -d postgres" >> "$GITHUB_ENV"
