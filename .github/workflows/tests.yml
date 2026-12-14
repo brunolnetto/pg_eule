@@ -14,6 +14,8 @@ jobs:
         postgres: ["14", "15", "16", "17"]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # tags: teste de upgrade a partir da última versão publicada
       - name: Install PostgreSQL ${{ matrix.postgres }}
         run: |
           sudo apt-get update
@@ -36,3 +38,10 @@ jobs:
         run: tests/run.sh
       - name: Tests (CREATE EXTENSION, then DROP EXTENSION leaves nothing)
         run: INSTALL=extension tests/run.sh
+      - name: Tests (upgrade from the last release, ALTER EXTENSION UPDATE)
+        run: |
+          current=$(sed -n "s/^default_version = '\(.*\)'/\1/p" pg_eule.control)
+          from=$(git tag --list 'v*' --sort=-v:refname | sed 's/^v//' | grep -vx "$current" | head -1)
+          if [ -z "$from" ]; then echo "sem versão anterior a $current"; exit 0; fi
+          SUDO=sudo scripts/install_version.sh "$from" /usr/lib/postgresql/${{ matrix.postgres }}/bin/pg_config
+          INSTALL=upgrade FROM="$from" tests/run.sh

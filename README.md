@@ -26,6 +26,7 @@ Each element lands in exactly one region: the region of *exactly* the sets that 
 - **Ad hoc**: `eule.diagram(jsonb)` for literal sets, `eule.diagram_of(query)` for any query that returns `(set, element)`.
 - **Collections**: named universes, loaded in bulk with `eule.load(collection, query)` or incrementally with `eule.add` / `eule.remove`. Each element stores a bitmask of its sets, so `eule.regions()` is always current: there is no cache to refresh.
 - **Analysis**: `boundaries` (neighbouring sets), `match` (sets contained in items), `containing` (sets containing items), `locate` (region of an element).
+- **Synthetic data**: `eule.generate('demo', sets => 20, elements => 10000)` for demos and benchmarks.
 - Pure SQL/PL/pgSQL, PostgreSQL 14+, no superuser required to install.
 
 ## Installation
@@ -77,6 +78,7 @@ Elements and set keys are compared as `text` (`1` and `"1"` are the same element
 | `load(collection, query text)` | bulk load: adds every `(set_key, element)` pair of the query (creates the collection); returns how many elements changed |
 | `add(collection, set_key, elements text[])` | add elements to a set (creates the collection); returns how many memberships were new |
 | `remove(collection, set_key, elements text[] DEFAULT NULL)` | remove elements; `NULL` removes the whole set |
+| `generate(collection, sets int, elements int, p float8 DEFAULT 0.3, seed bigint DEFAULT 0)` | synthetic collection: `SET_0…` × `ELEM_1…`, each element in each set with probability `p`; the same seed always gives the same collection |
 | `drop_collection(collection)` | delete the collection, its sets and elements |
 | `regions(collection)` | the diagram, always current |
 | `boundaries(collection)` | `(set_key, neighbors)`: sets sharing at least one region; `{}` when isolated |
@@ -98,13 +100,16 @@ SELECT * FROM eule.boundaries('tags');
 
 **Backup.** `collection`, `set` and `element` are included in `pg_dump`.
 
-**Upgrading from 0.1.** 0.2 changes the storage and the API (`membership` is now a view; `refresh`, `refresh_all` and the cache are gone). There is no upgrade script: export the pairs with `SELECT * FROM eule.membership` *before* upgrading, `DROP EXTENSION pg_eule`, install 0.2 and `eule.load` them back.
+**Upgrading.** From 0.2 on, `ALTER EXTENSION pg_eule UPDATE` keeps your collections (the suite checks 0.2.0 → 0.3.0 on every PostgreSQL version in CI).
+
+**From 0.1.** 0.2 changes the storage and the API (`membership` is now a view; `refresh`, `refresh_all` and the cache are gone). There is no upgrade script: export the pairs with `SELECT * FROM eule.membership` *before* upgrading, `DROP EXTENSION pg_eule`, install 0.2 and `eule.load` them back.
 
 ## Tests
 
 ```bash
 make test                                # script install, PSQL defaults to "psql -d postgres"
 make install && make test-extension      # CREATE EXTENSION, then DROP EXTENSION must leave nothing
+scripts/install_version.sh 0.2.0 && INSTALL=upgrade FROM=0.2.0 tests/run.sh   # ALTER EXTENSION UPDATE from 0.2.0
 PSQL="psql -h localhost -U postgres -d postgres" tests/run.sh tests/test_diagram.sh
 ```
 
