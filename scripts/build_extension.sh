@@ -24,9 +24,9 @@ done < "$ROOT/pg_eule.sql"
 if [[ $n -eq 0 ]]; then echo "build_extension: nenhum \\ir em pg_eule.sql" >&2; exit 1; fi
 cat <<'SQL'
 
--- >>> pg_dump: os dados do usuário entram no dump. O cache (eule.region) fica de fora:
--- o restore recarrega membership, os triggers marcam as coleções stale e o cache
--- seria ignorado de qualquer forma (eule.refresh_all() o refaz).
+-- >>> pg_dump: os dados do usuário (coleções, conjuntos, elementos) entram no dump
 SELECT pg_catalog.pg_extension_config_dump('eule.collection', '');
-SELECT pg_catalog.pg_extension_config_dump('eule.membership', '');
+SELECT pg_catalog.pg_extension_config_dump('eule.collection_id_seq', '');
+SELECT pg_catalog.pg_extension_config_dump('eule.set', '');
+SELECT pg_catalog.pg_extension_config_dump('eule.element', '');
 SQL

@@ -24,7 +24,7 @@ Each element lands in exactly one region: the region of *exactly* the sets that 
 ## TL;DR
 
 - **Ad hoc**: `eule.diagram(jsonb)` for literal sets, `eule.diagram_of(query)` for any query that returns `(set, element)`.
-- **Collections**: named universes stored in `eule.membership`. You can load them with `eule.add`, `INSERT` or `COPY`. A region cache is invalidated by triggers, and `eule.regions()` is always correct, cached or not.
+- **Collections**: named universes, loaded in bulk with `eule.load(collection, query)` or incrementally with `eule.add` / `eule.remove`. Each element stores a bitmask of its sets, so `eule.regions()` is always current: there is no cache to refresh.
 - **Analysis**: `boundaries` (neighbouring sets), `match` (sets contained in items), `containing` (sets containing items), `locate` (region of an element).
 - Pure SQL/PL/pgSQL, PostgreSQL 14+, no superuser required to install.
 
@@ -45,10 +45,12 @@ Docker: `make && docker compose up -d`, then connect with `psql -h localhost -p 
 
 ## How it works
 
-The whole algorithm is two `GROUP BY`s:
+Each set gets a small integer id, and each element a **signature**: a `bigint[]` bitmask of the ids of the sets containing it (id *k* is bit *k* mod 64 of word *k*/64 + 1, so there is no limit on the number of sets). Then:
 
-1. For each element, aggregate the sorted array of the sets containing it.
-2. Group elements by that array. Each group is one region.
+1. Build the signatures with `bit_or`, one aggregate per 64-set word.
+2. Group elements by signature. Each group is one region.
+
+Collections keep the signatures in `eule.element (collection_id, element, sig)`. `add` and `remove` only flip bits of the elements involved, and an index on `(collection_id, sig, element)` hands `regions()` the elements already grouped. `boundaries`, `match` and `containing` are bitwise aggregates over the distinct signatures, never a join of memberships.
 
 A region is identified by its `sets` array (`{A,B}`). `region_key` (`'A,B'`) is a convenience string for display; when a set key contains a comma, use `sets`.
 
@@ -72,28 +74,31 @@ Elements and set keys are compared as `text` (`1` and `"1"` are the same element
 
 | Function | Does |
 |---|---|
-| `add(collection, set_key, elements text[])` | add elements to a set (creates the collection); returns how many were new |
+| `load(collection, query text)` | bulk load: adds every `(set_key, element)` pair of the query (creates the collection); returns how many elements changed |
+| `add(collection, set_key, elements text[])` | add elements to a set (creates the collection); returns how many memberships were new |
 | `remove(collection, set_key, elements text[] DEFAULT NULL)` | remove elements; `NULL` removes the whole set |
-| `drop_collection(collection)` | delete memberships, cache and metadata |
-| `refresh(collection)` / `refresh_all(only_stale DEFAULT true)` | rebuild the region cache |
-| `regions(collection)` | the diagram: from the cache when fresh, computed live when stale |
+| `drop_collection(collection)` | delete the collection, its sets and elements |
+| `regions(collection)` | the diagram, always current |
 | `boundaries(collection)` | `(set_key, neighbors)`: sets sharing at least one region; `{}` when isolated |
 | `match(collection, items text[])` | sets whose elements are **all in** `items` (same as `Euler.match`) |
 | `containing(collection, items text[])` | sets that **contain every** item (empty `items`: all sets) |
 | `locate(collection, elements text[])` | `(element, sets)`: the region of each element; `{}` when absent |
 
-View `eule.collections` gives sizes and cache state per collection.
+Views: `eule.collections (name, sets, elements, memberships, regions, created_at, changed_at)` and `eule.membership (collection, set_key, element)`, one row per pair, read-only.
 
 ```sql
-COPY eule.membership (collection, set_key, element) FROM '/data/tags.csv' CSV;
-SELECT eule.refresh('tags');          -- optional: regions() is correct either way
+CREATE TEMP TABLE staging (tag text, item text);
+COPY staging FROM '/data/tags.csv' CSV;
+SELECT eule.load('tags', 'SELECT tag, item FROM staging');
 SELECT * FROM eule.regions('tags') WHERE cardinality(sets) > 1;
 SELECT * FROM eule.boundaries('tags');
 ```
 
-**Cache semantics.** Every write to `eule.membership` (any `INSERT`, `UPDATE`, `DELETE`, `COPY`) marks the affected collections `stale` through statement-level triggers. Those triggers also create the collection row when it is new. `regions()` never serves a stale cache. `refresh()` locks the collection row, so a concurrent write either lands before the refresh reads or leaves the collection stale again.
+`load` runs the query with the caller's privileges. Writes lock the collection row, so concurrent writers to one collection are serialized; different collections do not block each other. Freed set ids are reused by the next new set.
 
-**Backup.** `collection` and `membership` are included in `pg_dump`. The cache is not: restored collections come back stale, and `eule.refresh_all()` rebuilds them.
+**Backup.** `collection`, `set` and `element` are included in `pg_dump`.
+
+**Upgrading from 0.1.** 0.2 changes the storage and the API (`membership` is now a view; `refresh`, `refresh_all` and the cache are gone). There is no upgrade script: export the pairs with `SELECT * FROM eule.membership` *before* upgrading, `DROP EXTENSION pg_eule`, install 0.2 and `eule.load` them back.
 
 ## Tests
 
@@ -103,16 +108,29 @@ make install && make test-extension      # CREATE EXTENSION, then DROP EXTENSION
 PSQL="psql -h localhost -U postgres -d postgres" tests/run.sh tests/test_diagram.sh
 ```
 
-`tests/test_parity.sh` compares `eule.diagram` and `eule.boundaries` against the Python library on random sets (`pip install eule`; skipped when absent; `PARITY_SEED`, `PARITY_CASES`).
+`tests/test_parity.sh` compares `eule.diagram` and `eule.boundaries` against the Python library on random sets, a quarter of them with 30 to 90 sets (`pip install "eule>=2"`; skipped when absent; `PARITY_SEED`, `PARITY_CASES`, `PYTHON`).
 
 ## Benchmark
 
-`psql -f bench/sweep.sql` sweeps sets × elements × membership probability. It records load, live computation, refresh and cached-read timings in `eule_bench.result`. The sweep is inherited from the original `euler_sql` experiment.
+`psql -f bench/sweep.sql` sweeps sets × elements × membership probability. It records load, `regions`, `boundaries`, `containing` and single-`add` timings in `eule_bench.result`. The sweep is inherited from the original `euler_sql` experiment.
+
+0.1 → 0.2, PostgreSQL 16 on a laptop, 50k elements, each in each set with p = 0.3, median of 5 runs (single runs for writes), full result consumed, in ms:
+
+| operation | 20 sets, 0.1 | 20 sets, 0.2 | 40 sets, 0.1 | 40 sets, 0.2 |
+|---|---:|---:|---:|---:|
+| bulk load (300k / 600k pairs) | 7189 | 3082 | 27358 | 4348 |
+| `regions` (0.1: after `refresh`, which cost 3551 / 6450) | 526 | 769 | 1131 | 1248 |
+| `regions` right after an `add` | 1928 | 1248 | 2314 | 1040 |
+| `boundaries` | 3074 | 393 | 27042 | 290 |
+| `match` (1000 items) | 5518 | 149 | 11752 | 67 |
+| `containing` | 214 | 8 | 317 | 4 |
+| `add` (1 element) | 18 | 22 | 107 | 13 |
+
+`regions` on a quiet collection is the one read where 0.1 (a precomputed cache) can still be faster: when nearly every element is its own region, 0.2 spends its time naming each region. In exchange it is always current, and 0.1 paid a full `refresh` after every write. Timings on a shared machine vary by ±30%.
 
 ## Roadmap
 
-- **0.2**: incremental cache maintenance. A membership change only moves elements between regions, so the full refresh would no longer be needed. Bitmask region identity (`bigint`) for up to 64 sets.
-- **0.3**: continuous sets via multiranges (`int4multirange`, `tstzmultirange`, …) and optional PostGIS geometries, mirroring eule's interval and shapely adapters.
+- **0.3**: faster `regions` naming for collections where almost every element is its own region (byte lookup tables, as `boundaries` already does). Continuous sets via multiranges (`int4multirange`, `tstzmultirange`, …) and optional PostGIS geometries, mirroring eule's interval and shapely adapters.
 
 ## License
 
