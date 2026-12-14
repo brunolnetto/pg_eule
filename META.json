@@ -1,0 +1,48 @@
+{
+   "name": "pg_eule",
+   "abstract": "Euler diagrams in native PostgreSQL",
+   "description": "Decomposes overlapping sets into disjoint, non-empty regions (an Euler diagram) inside PostgreSQL: ad hoc over JSON or any query, or over named collections with a trigger-invalidated region cache, neighbour (boundary) analysis and subset/superset matching. SQL port of the eule Python library.",
+   "version": "0.1.0",
+   "maintainer": "Bruno Peixoto",
+   "license": "mit",
+   "provides": {
+      "pg_eule": {
+         "abstract": "Euler diagrams in native PostgreSQL",
+         "file": "pg_eule.sql",
+         "docfile": "README.md",
+         "version": "0.1.0"
+      }
+   },
+   "prereqs": {
+      "runtime": {
+         "requires": {
+            "PostgreSQL": "14.0.0",
+            "plpgsql": 0
+         }
+      }
+   },
+   "resources": {
+      "bugtracker": {
+         "web": "https://github.com/brunolnetto/pg_eule/issues"
+      },
+      "repository": {
+         "url": "https://github.com/brunolnetto/pg_eule.git",
+         "web": "https://github.com/brunolnetto/pg_eule",
+         "type": "git"
+      }
+   },
+   "generated_by": "Bruno Peixoto",
+   "meta-spec": {
+      "version": "1.0.0",
+      "url": "https://pgxn.org/meta/spec.txt"
+   },
+   "tags": [
+      "euler diagram",
+      "venn diagram",
+      "sets",
+      "set operations",
+      "partition",
+      "analytics"
+   ],
+   "release_status": "testing"
+}

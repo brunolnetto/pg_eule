@@ -1,0 +1,20 @@
+# make && docker compose up -d
+# psql -h localhost -p 5433 -U eule -d eule -c 'CREATE EXTENSION pg_eule'
+services:
+  postgres:
+    build: .
+    image: pg-eule:17
+    container_name: pg_eule
+    environment:
+      POSTGRES_USER: eule
+      POSTGRES_PASSWORD: eule
+      POSTGRES_DB: eule
+    ports:
+      - "${EULE_PORT:-5433}:5432"
+    volumes:
+      - .:/pg_eule:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eule -d eule"]
+      interval: 5s
+      timeout: 5s
+      retries: 20

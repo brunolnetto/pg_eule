@@ -1,0 +1,35 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["14", "15", "16", "17"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL ${{ matrix.postgres }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-${{ matrix.postgres }} postgresql-server-dev-${{ matrix.postgres }}
+          # O runner pode já ter outro cluster: descobre a porta do que pedimos
+          sudo pg_ctlcluster ${{ matrix.postgres }} main start || true
+          port=$(pg_lsclusters -h | awk -v v=${{ matrix.postgres }} '$1 == v {print $3}')
+          echo "PSQL=psql -p $port -d postgres" >> "$GITHUB_ENV"
+          sudo -u postgres psql -p "$port" -c "CREATE ROLE \"$USER\" SUPERUSER LOGIN"
+      - name: Python eule (parity test)
+        run: pip install eule
+      - name: Build and install the extension
+        run: make PG_CONFIG=/usr/lib/postgresql/${{ matrix.postgres }}/bin/pg_config && sudo make install PG_CONFIG=/usr/lib/postgresql/${{ matrix.postgres }}/bin/pg_config
+      - name: Tests (script install)
+        run: tests/run.sh
+      - name: Tests (CREATE EXTENSION, then DROP EXTENSION leaves nothing)
+        run: INSTALL=extension tests/run.sh
