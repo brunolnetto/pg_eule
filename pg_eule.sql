@@ -7,6 +7,7 @@
 -- scripts/build_extension.sh.
 -- ==============================================================================
 \ir src/00_schema.sql
+\ir src/05_signature.sql
 \ir src/10_diagram.sql
 \ir src/20_collections.sql
 \ir src/30_queries.sql

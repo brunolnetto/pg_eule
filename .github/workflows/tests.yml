@@ -29,7 +29,7 @@ jobs:
           echo "PSQL=psql -p $port -d postgres" >> "$GITHUB_ENV"
           sudo -u postgres psql -p "$port" -c "CREATE ROLE \"$USER\" SUPERUSER LOGIN"
       - name: Python eule (parity test)
-        run: pip install eule
+        run: pip install "eule>=2"
       - name: Build and install the extension
         run: make PG_CONFIG=/usr/lib/postgresql/${{ matrix.postgres }}/bin/pg_config && sudo make install PG_CONFIG=/usr/lib/postgresql/${{ matrix.postgres }}/bin/pg_config
       - name: Tests (script install)
