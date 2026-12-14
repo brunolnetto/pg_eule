@@ -13,7 +13,12 @@ EXTENSION    = pg_eule
 EXTVERSION   = $(shell sed -n "s/^default_version = '\(.*\)'/\1/p" $(EXTENSION).control)
 
 EXT_SCRIPT   = sql/$(EXTENSION)--$(EXTVERSION).sql
-DATA_built   = $(EXT_SCRIPT)
+# Upgrades: o script de instalação é idempotente (CREATE OR REPLACE / IF NOT
+# EXISTS), então cada upgrade é o próprio script completo da nova versão.
+# Uma versão que remova ou renomeie objetos precisa de um script próprio.
+UPGRADE_FROM = 0.2.0
+UPGRADES     = $(foreach v,$(UPGRADE_FROM),sql/$(EXTENSION)--$(v)--$(EXTVERSION).sql)
+DATA_built   = $(EXT_SCRIPT) $(UPGRADES)
 EXTRA_CLEAN  = sql
 
 PG_CONFIG ?= pg_config
@@ -23,6 +28,9 @@ include $(PGXS)
 $(EXT_SCRIPT): $(EXTENSION).sql $(wildcard src/*.sql) scripts/build_extension.sh
 	@mkdir -p sql
 	bash scripts/build_extension.sh > $@.tmp && mv $@.tmp $@
+
+$(UPGRADES): $(EXT_SCRIPT)
+	cp $< $@
 
 .PHONY: test test-extension
 test:

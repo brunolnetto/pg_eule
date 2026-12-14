@@ -6,8 +6,8 @@
 -- Para cada combinação (conjuntos × elementos × probabilidade de pertencer a cada
 -- conjunto) carrega a coleção bench_sweep com eule.load, roda VACUUM ANALYZE e mede
 -- regions, boundaries, containing e um add de um elemento. Cada medição consome a
--- saída inteira da função. Resultados em eule_bench.result. Atribuição
--- determinística (md5), então execuções são comparáveis.
+-- saída inteira da função. Resultados em eule_bench.result. As coleções vêm de
+-- eule.generate (determinística), então execuções são comparáveis.
 -- Cuidado com a maior combinação: 40 conjuntos × 50k elementos × 0.6 = 1,2M pares.
 -- ==============================================================================
 \set ON_ERROR_STOP 1
@@ -36,11 +36,7 @@ DECLARE t0 timestamptz;
 BEGIN
     PERFORM eule.drop_collection('bench_sweep');
     t0 := clock_timestamp();
-    PERFORM eule.load('bench_sweep', format($q$
-        SELECT 'SET_' || sn, 'ELEM_' || en
-        FROM generate_series(1, %s) en, generate_series(0, %s) sn
-        WHERE ('x' || substr(md5(en || '_' || sn), 1, 8))::bit(32)::int::bigint & 1023 < %s * 1024
-    $q$, e, s - 1, p));
+    PERFORM eule.generate('bench_sweep', s, e, p);
     INSERT INTO eule_bench.result (num_sets, num_elements, membership_p, load_ms)
     VALUES (s, e, p, extract(epoch FROM clock_timestamp() - t0) * 1000);
 END $$;

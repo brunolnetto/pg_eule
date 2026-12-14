@@ -11,3 +11,4 @@
 \ir src/10_diagram.sql
 \ir src/20_collections.sql
 \ir src/30_queries.sql
+\ir src/40_generate.sql

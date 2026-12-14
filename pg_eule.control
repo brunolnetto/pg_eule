@@ -1,6 +1,6 @@
 # pg_eule: diagramas de Euler nativos no PostgreSQL
 comment = 'Euler diagrams in native PostgreSQL: disjoint non-empty regions of overlapping sets'
-default_version = '0.2.0'
+default_version = '0.3.0'
 relocatable = false
 superuser = false
 trusted = false

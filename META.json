@@ -2,7 +2,7 @@
    "name": "pg_eule",
    "abstract": "Euler diagrams in native PostgreSQL",
    "description": "Decomposes overlapping sets into disjoint, non-empty regions (an Euler diagram) inside PostgreSQL: ad hoc over JSON or any query, or over named collections that store a bitmask signature per element, so regions are always current, with neighbour (boundary) analysis and subset/superset matching. SQL port of the eule Python library.",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "maintainer": "Bruno Peixoto",
    "license": "mit",
    "provides": {
@@ -10,7 +10,7 @@
          "abstract": "Euler diagrams in native PostgreSQL",
          "file": "pg_eule.sql",
          "docfile": "README.md",
-         "version": "0.2.0"
+         "version": "0.3.0"
       }
    },
    "prereqs": {
